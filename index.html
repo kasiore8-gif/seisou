@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+<title>清掃ダッシュボード</title>
+<meta name="theme-color" content="#0f1419" />
+<link rel="manifest" href="manifest.json" />
+<!-- iOS PWA 用 -->
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="清掃" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg:#0f1419; --panel:#1a2129; --panel2:#222b35; --line:#2d3845;
+    --text:#e6edf3; --sub:#8a97a6; --accent:#4cc2a0; --accent2:#6aa8ff;
+    --warn:#e0a23c; --danger:#e06c75;
+  }
+  html,body { margin:0; padding:0; background:var(--bg); }
+  body {
+    font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;
+    color:var(--text);
+    -webkit-text-size-adjust:100%;
+  }
+  #app {
+    max-width:480px; margin:0 auto; min-height:100vh;
+    min-height:100dvh; display:flex; flex-direction:column;
+  }
+  .header {
+    padding:calc(16px + env(safe-area-inset-top)) 16px 12px;
+    border-bottom:1px solid var(--line);
+  }
+  .h-title { font-size:18px; font-weight:800; letter-spacing:.5px; }
+  .h-sub { font-size:12px; color:var(--sub); margin-top:2px; }
+  .body { flex:1; overflow-y:auto; padding:16px; -webkit-overflow-scrolling:touch; }
+  textarea, input {
+    width:100%; background:var(--panel); color:var(--text);
+    border:1px solid var(--line); border-radius:10px; padding:12px;
+    font-size:13px; line-height:1.5; font-family:inherit;
+  }
+  textarea { resize:vertical; }
+  .btn {
+    padding:11px 14px; border:none; border-radius:10px;
+    font-size:14px; font-weight:700; cursor:pointer; font-family:inherit;
+  }
+  .btn-accent { background:var(--accent); color:#06231c; }
+  .btn-ghost { background:var(--panel2); color:var(--accent2); }
+  .row {
+    display:flex; justify-content:space-between; gap:12px;
+    padding:9px 0; border-bottom:1px solid var(--line);
+  }
+  .row .label { color:var(--sub); font-size:13px; white-space:nowrap; }
+  .row .value { font-size:14px; text-align:right; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:10px; }
+  .panel-list { background:var(--panel); border-radius:12px; padding:2px 14px; }
+  .nav {
+    display:flex; border-top:1px solid var(--line); background:var(--panel);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .tab {
+    flex:1; padding:10px 2px; background:none; border:none;
+    border-top:2px solid transparent; color:var(--sub);
+    font-size:10px; font-weight:500; cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+    position:relative; font-family:inherit;
+  }
+  .tab.active { border-top-color:var(--accent); color:var(--text); font-weight:700; }
+  .tab .ico { font-size:17px; }
+  .badge {
+    position:absolute; top:4px; right:50%; margin-right:-18px;
+    background:var(--danger); color:#fff; font-size:9px; font-weight:700;
+    border-radius:8px; min-width:14px; height:14px; padding:0 3px;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .seg { display:flex; gap:6px; margin-bottom:12px; }
+  .seg button {
+    flex:1; padding:8px 4px; background:var(--panel); color:var(--sub);
+    border:1px solid var(--line); border-radius:8px; font-size:13px;
+    font-weight:500; cursor:pointer; font-family:inherit;
+  }
+  .seg button.on { background:var(--accent2); color:#04121f; border-color:var(--accent2); font-weight:700; }
+  .note { font-size:11px; color:var(--sub); line-height:1.5; }
+  a.maplink {
+    display:block; text-align:center; margin-top:10px; padding:9px;
+    background:var(--panel2); color:var(--accent2); border-radius:8px;
+    font-size:13px; font-weight:600; text-decoration:none;
+  }
+  .install-hint {
+    margin:0 16px 12px; padding:12px 14px; background:#16242e;
+    border:1px solid var(--accent2)55; border-radius:10px;
+    font-size:12px; color:var(--accent2); line-height:1.6;
+  }
+  .install-hint b { color:var(--text); }
+  .x-close { float:right; color:var(--sub); cursor:pointer; font-weight:700; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ===================== データ ===================== */
+const parkingByArea = {
+  "目黒本町": [
+    {name:"目黒本町3丁目（3-13-4）",walk:"物件まで約88m",fee:"8-20時 30分330円 / 20-8時 60分110円",night:"—",credit:"現地確認（最大料金表示なし）",size:"高さ2.0m 幅1.9m 長さ5m 重量2.0t",note:"最も近い。短時間ならここ。軽バン高さ2.0m注意",maps:"https://www.google.com/maps/search/東京都目黒区目黒本町3-13-4+駐車場",scoreCheap:2,scoreNear:5,scoreCredit:2},
+    {name:"ユアーズ・パーキング目黒本町第4",walk:"物件まで約96m",fee:"8-20時 25分200円 / 20-8時 60分100円",night:"—",credit:"現金（千円札）のみ・クレカ不可",size:"2台・サイズ現地確認",note:"24時間最大1,900円。クレカ使えない点に注意",maps:"https://www.google.com/maps/search/東京都目黒区目黒本町3-12-11+駐車場",scoreCheap:3,scoreNear:5,scoreCredit:1},
+    {name:"タイムズ目黒本町3丁目第2（3-6）",walk:"物件まで約121m",fee:"20分220円 / 日中最大1,800円",night:"19-8時 最大500円",credit:"クレカ・タイムズ会員可",size:"高さ2.1m 幅1.9m 長さ5m 重量2.5t",note:"クレカ最優先ならここ。軽バンもOK",maps:"https://www.google.com/maps/search/タイムズ目黒本町3丁目第2",scoreCheap:4,scoreNear:4,scoreCredit:5},
+    {name:"タイムズ目黒本町3丁目（3-3）",walk:"物件まで約173m",fee:"8-20時 20分220円 / 20-8時 60分110円",night:"—",credit:"クレカ・タイムズ会員可",size:"高さ2.1m 幅1.9m 長さ5m 重量2.5t",note:"12時間最大1,870円。クレカ可で安心",maps:"https://www.google.com/maps/search/タイムズ目黒本町3丁目",scoreCheap:3,scoreNear:3,scoreCredit:5},
+    {name:"コインパーク武蔵小山（3-3-5）",walk:"物件まで約207m",fee:"15分200円 / 5時間毎最大2,000円",night:"20-8時 最大400円",credit:"現地確認",size:"3台・サイズ現地確認",note:"夜間が安い。日中の時間単価は高め",maps:"https://www.google.com/maps/search/東京都目黒区目黒本町3-3-5+コインパーク",scoreCheap:2,scoreNear:2,scoreCredit:2},
+    {name:"ユアーズ・パーキング目黒本町第3（5-33）",walk:"物件まで約201m",fee:"8-20時 30分200円 / 20-8時 60分100円",night:"20-8時 最大300円",credit:"現金（千円札）のみ・クレカ不可",size:"5台・サイズ現地確認",note:"24時間最大1,500円で安い。クレカ不可",maps:"https://www.google.com/maps/search/東京都目黒区目黒本町5-33+駐車場",scoreCheap:5,scoreNear:2,scoreCredit:1}
+  ]
+};
+const areaNote = "目黒本町3丁目の相場: 20-30分200〜330円 / 日中最大1,500〜2,000円 / 夜間上限300〜500円。タイムズ系はクレカ可、ユアーズ系は現金のみ。";
+
+const DEFAULT_STOCK_CAT = [
+  {cat:"① 清掃・洗剤",items:[["万能シート（紫）",5],["キッチンペーパー",2],["トイレットペーパー",4],["クエン酸スプレー",null],["ウルトラハード",null],["ウルトラハード鏡研磨剤",null],["マイペット",null],["キッチンマジックリン",null],["ドメスト",4],["キッチンハイター",null],["ポット洗浄剤",null]]},
+  {cat:"② 清掃道具",items:[["掃除パック",null],["トイレブラシ",null],["ピンクスポンジ",null],["高所用モップ先端",null]]},
+  {cat:"③ キッチン",items:[["カトラリー",null],["箸",null],["フライパン一式",null],["フライパンの蓋（大・小）",2],["フライ返し",null],["トング",null],["まな板",null],["包丁",null],["おたま",null],["グラス（セット）",2],["マグカップ（セット）",2],["大皿（セット）",2],["深皿（セット）",2]]},
+  {cat:"④ 備品・消耗品",items:[["ハンガー",null],["手袋（1箱）",null],["マスク（1箱）",null],["電池（1ダース）",null],["電球",null]]},
+  {cat:"⑤ リネン類",items:[["シーツ SD",1],["シーツ D",1],["シーツ Q",1],["バスタオル",1],["フェイスタオル",1],["足拭きタオル",1],["枕",1],["枕カバー",1],["敷きパッド SD",1],["敷きパッド D",1],["敷きパッド Q",1],["掛け布団 SD",1],["掛け布団 D",1],["掛け布団 Q",1]]},
+  {cat:"⑥ アメニティ",items:[["スリッパ（セット）",2],["シャンプー",3],["リンス",3],["シャワージェル",3]]}
+];
+function buildDefaultStock(){
+  const out=[];
+  DEFAULT_STOCK_CAT.forEach(g=>g.items.forEach(([name,qty])=>out.push({name,cat:g.cat,qty,status:"ok"})));
+  return out;
+}
+
+const SAMPLE = `6/23
+ハムレット武蔵小山406号室
+次の予約 6/26
+〒150-0002 東京都目黒区目黒本町3丁目1-9
+
+〜40平米
+エアコンは1台あると思います。
+
+ベッド✖︎1台
+Qx1
+
+アメニティ2つ、スリッパ2つ、
+タオル2つです。
+
+ポストから鍵を2本取り出していただき、清掃後はポストへ2本設置をお願いいたします。
+お写真もお願いいたします。
+
+ポスト
+右へ2回9、左へ3`;
+
+/* ===================== パーサ ===================== */
+function parseProperty(text){
+  const r={};
+  const lines=text.split(/\n/).map(l=>l.trim());
+  const dateLine=lines.find(l=>/^\d{1,2}\/\d{1,2}/.test(l));
+  if(dateLine) r.date=dateLine.match(/^\d{1,2}\/\d{1,2}/)[0];
+  const roomLine=lines.find(l=>/号室|号|室/.test(l)&&l.length<40);
+  if(roomLine) r.property=roomLine;
+  const next=text.match(/次回?予約[:：\s]*([\d/]+)/);
+  if(next) r.nextReservation=next[1];
+  const area=text.match(/[〜~]?\s*(\d{2,3})\s*(?:平米|㎡|m2|m²)/);
+  if(area) r.area=area[1]+"㎡前後";
+  if(/エアコン/.test(text)){
+    const ac=text.match(/エアコン[^。\n]*?(\d+)\s*台/);
+    r.aircon=ac?ac[1]+"台":"あり（台数要確認）";
+  }
+  const beds=[];
+  const bedM=text.match(/ベッド[^。\n]*?[✕×x✖︎]\s*(\d+)/i);
+  if(bedM) beds.push("ベッド "+bedM[1]+"台");
+  if(/Q\s*[×xX✖︎]\s*\d/.test(text)){
+    const q=text.match(/Q\s*[×xX✖︎]\s*(\d+)/);
+    beds.push("クイーン "+q[1]+"台");
+  }
+  if(beds.length) r.beds=beds.join(" / ");
+  const amen=[];
+  const a=text.match(/アメニティ\s*(\d+)/); if(a) amen.push("アメニティ "+a[1]);
+  const s=text.match(/スリッパ\s*(\d+)/); if(s) amen.push("スリッパ "+s[1]);
+  const t=text.match(/タオル\s*(\d+)/); if(t) amen.push("タオル "+t[1]);
+  if(amen.length) r.amenities=amen.join(" / ");
+  const keyM=text.match(/鍵を\s*(\d+)\s*本/);
+  if(keyM) r.keys=keyM[1]+"本";
+  const postIdx=lines.findIndex(l=>/ポスト/.test(l)&&l.length<6);
+  if(postIdx>=0&&lines[postIdx+1]) r.post=lines[postIdx+1];
+  else{ const pi=text.match(/(右へ[^。\n]*左へ[^。\n]*)/); if(pi) r.post=pi[1]; }
+  if(/写真/.test(text)) r.photo=true;
+  const addr=text.match(/(東京都[^\n]+)/);
+  if(addr) r.address=addr[1].trim();
+  const hay=(r.address||"")+text;
+  for(const key of Object.keys(parkingByArea)){ if(hay.includes(key)){ r.areaKey=key; break; } }
+  return r;
+}
+
+/* ===================== ストレージ ===================== */
+const LS={
+  get(k,def){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+const K_HIST="seisou_history_v1", K_STOCK="seisou_stock_v2", K_MEMO="seisou_memos_v1";
+
+/* ===================== 状態 ===================== */
+let state={
+  tab:"info",
+  raw:SAMPLE,
+  parsed:parseProperty(SAMPLE),
+  priority:"near",
+  history:LS.get(K_HIST,[]),
+  stock:LS.get(K_STOCK,null)||buildDefaultStock(),
+  memos:LS.get(K_MEMO,[]),
+  checks:[],
+  memoInput:"",
+  stockInput:"",
+  showHint: !window.navigator.standalone
+};
+
+function setState(p){ Object.assign(state,p); render(); }
+
+/* ===================== ユーティリティ ===================== */
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nowStr=()=>new Date().toLocaleString("ja-JP",{year:"numeric",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+const shortStr=()=>new Date().toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+
+/* ===================== ビュー描画 ===================== */
+function rankedParking(){
+  const key=state.parsed.areaKey||"目黒本町";
+  const list=(parkingByArea[key]||[]).slice();
+  const sk=state.priority==="cheap"?"scoreCheap":state.priority==="credit"?"scoreCredit":"scoreNear";
+  return list.sort((a,b)=>b[sk]-a[sk]);
+}
+function baseChecklist(){
+  const p=state.parsed,l=[];
+  if(p.keys){ l.push("ポストから鍵 "+p.keys+" 取り出した"); l.push("清掃後 鍵 "+p.keys+" をポストへ設置した"); }
+  if(p.post) l.push("ポスト暗証番号: "+p.post);
+  if(p.photo) l.push("仕上がり写真を撮影した");
+  if(p.amenities) l.push("アメニティ補充: "+p.amenities);
+  l.push("忘れ物の最終確認（前客の私物）");
+  return l;
+}
+function usedCount(){ return state.stock.filter(s=>s.status==="used").length; }
+function stockGroups(){
+  const order=[],map={};
+  state.stock.forEach(s=>{ if(!map[s.cat]){ map[s.cat]=[]; order.push(s.cat);} map[s.cat].push(s); });
+  return order.map(cat=>({cat,items:map[cat]}));
+}
+
+function rowHTML(label,value,hl){
+  if(!value) return "";
+  return `<div class="row"><span class="label">${esc(label)}</span><span class="value" style="${hl?'color:var(--accent);font-weight:700':''}">${esc(value)}</span></div>`;
+}
+
+function viewInfo(){
+  const p=state.parsed;
+  return `
+  <div class="note" style="margin-bottom:6px;color:var(--sub);font-size:13px">送られてきた物件メッセージを貼り付け</div>
+  <textarea id="raw" rows="7">${esc(state.raw)}</textarea>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <button class="btn btn-accent" style="flex:1" data-act="parse">読み込む</button>
+    <button class="btn btn-ghost" style="flex:1" data-act="saveHist">履歴に保存</button>
+  </div>
+  <div class="panel-list" style="margin-top:16px;padding:4px 14px">
+    ${rowHTML("物件",p.property,1)}
+    ${rowHTML("住所",p.address)}
+    ${rowHTML("清掃日",p.date)}
+    ${rowHTML("次回予約",p.nextReservation,1)}
+    ${rowHTML("広さ",p.area)}
+    ${rowHTML("エアコン",p.aircon)}
+    ${rowHTML("寝具",p.beds)}
+    ${rowHTML("アメニティ",p.amenities)}
+    ${rowHTML("鍵",p.keys,1)}
+    ${rowHTML("ポスト番号",p.post,1)}
+    ${p.photo?rowHTML("写真","撮影あり（必須）"):""}
+  </div>
+  ${p.post?`<div style="margin-top:12px;padding:12px;background:#2a2418;border:1px solid #e0a23c44;border-radius:10px;font-size:13px;color:var(--warn)">🔑 ポスト解錠: ${esc(p.post)}</div>`:""}
+  `;
+}
+
+function viewPark(){
+  const segs=[["near","近い順"],["cheap","安い順"],["credit","クレカ順"]];
+  const seg=`<div class="seg">${segs.map(([k,l])=>`<button class="${state.priority===k?'on':''}" data-prio="${k}">${l}</button>`).join("")}</div>`;
+  const cards=rankedParking().map((p,i)=>`
+    <div class="card" style="${i===0?'border-color:var(--accent)':''}">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <span style="width:22px;height:22px;border-radius:6px;background:${i===0?'var(--accent)':'var(--panel2)'};color:${i===0?'#06231c':'var(--sub)'};font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span>
+        <span style="font-size:15px;font-weight:700">${esc(p.name)}</span>
+      </div>
+      <div style="font-size:13px;line-height:1.7">
+        <div style="color:var(--accent2)">📍 ${esc(p.walk)}</div>
+        <div>💴 ${esc(p.fee)}</div>
+        ${p.night!=="—"?`<div style="color:var(--sub)">🌙 ${esc(p.night)}</div>`:""}
+        <div>💳 ${esc(p.credit)}</div>
+        <div style="color:var(--sub)">🚐 ${esc(p.size)}</div>
+        ${p.note?`<div style="color:var(--warn);margin-top:4px">⚠ ${esc(p.note)}</div>`:""}
+      </div>
+      <a class="maplink" href="${esc(p.maps)}" target="_blank" rel="noreferrer">地図で開く →</a>
+    </div>`).join("");
+  return seg
+    +`<div class="note" style="margin-bottom:12px">${esc(areaNote)}</div>`
+    +cards
+    +`<div class="note" style="margin-top:4px">※ 料金・クレカ可否は変動します。出発前に現地表示で必ず確認を。軽バンは高さ制限（2.0〜2.1m）に注意。</div>`;
+}
+
+function viewHistory(){
+  if(state.history.length===0){
+    return `<div style="font-size:14px;font-weight:700;margin-bottom:10px">清掃履歴</div>
+    <div style="color:var(--sub);font-size:13px;text-align:center;padding:24px;line-height:1.6">まだ履歴はありません。<br>物件タブで「履歴に保存」を押すと記録されます。</div>`;
+  }
+  const items=state.history.map(h=>`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span style="font-size:15px;font-weight:700">${esc(h.property)}</span>
+        <span style="font-size:11px;color:var(--sub)">${esc(h.date)}</span>
+      </div>
+      ${h.address?`<div style="font-size:12px;color:var(--sub);margin-top:4px">${esc(h.address)}</div>`:""}
+      <div style="font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6">
+        ${h.nextReservation?`<span style="color:var(--accent2)">次回予約 ${esc(h.nextReservation)}　</span>`:""}
+        ${h.keys?`<span>鍵 ${esc(h.keys)}　</span>`:""}
+        ${h.post?`<span>ポスト ${esc(h.post)}</span>`:""}
+      </div>
+      <div style="font-size:10px;color:var(--sub);margin-top:6px">記録: ${esc(h.savedAt)}</div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button class="btn" style="flex:1;background:var(--panel2);color:var(--accent2);font-size:12px;padding:8px" data-loadhist="${h.id}">この物件を開く</button>
+        <button class="btn" style="background:none;color:var(--danger);border:1px solid var(--line);font-size:12px;padding:8px 14px" data-delhist="${h.id}">削除</button>
+      </div>
+    </div>`).join("");
+  return `<div style="font-size:14px;font-weight:700;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center"><span>清掃履歴</span><span style="font-size:12px;color:var(--sub)">${state.history.length}件</span></div>`+items;
+}
+
+function viewStock(){
+  const uc=usedCount();
+  const head=`<div style="font-size:14px;font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center">
+    <span>車載在庫</span>
+    ${uc>0?`<button class="btn" style="font-size:11px;color:var(--accent);background:none;border:1px solid #4cc2a066;padding:4px 8px" data-act="restock">全部 補充済みに戻す</button>`:""}
+  </div>
+  <div style="font-size:12px;color:${uc>0?'var(--warn)':'var(--sub)'};margin-bottom:12px;line-height:1.5">
+    ${uc>0?`⚠ 使った・減った ${uc}件 — 次回までに補充`:"在庫OK。使ったらタップで記録 → 補充リストになります"}
+  </div>
+  <div style="display:flex;gap:8px;margin-bottom:16px">
+    <input id="stockInput" placeholder="品目を追加（例: 消臭スプレー）" value="${esc(state.stockInput)}" />
+    <button class="btn btn-accent" data-act="addStock">追加</button>
+  </div>`;
+  const groups=stockGroups().map(g=>{
+    const gu=g.items.filter(s=>s.status==="used").length;
+    const rows=g.items.map(s=>{
+      const used=s.status==="used";
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)">
+        <button data-use="${esc(s.name)}" style="flex:1;text-align:left;background:none;border:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-family:inherit">
+          <span style="width:20px;height:20px;border-radius:6px;border:2px solid ${used?'var(--warn)':'var(--line)'};background:${used?'var(--warn)':'transparent'};display:flex;align-items:center;justify-content:center;font-size:12px;color:#2a2418;font-weight:800;flex-shrink:0">${used?'!':''}</span>
+          <span style="font-size:14px;color:${used?'var(--warn)':'var(--text)'};font-weight:${used?700:500}">${esc(s.name)}${s.qty?`<span style="font-size:11px;color:var(--sub);margin-left:6px;font-weight:500">×${s.qty}</span>`:""}</span>
+        </button>
+        ${used?`<span style="font-size:11px;color:var(--warn);white-space:nowrap">使った</span>`:""}
+        <button data-delstock="${esc(s.name)}" style="background:none;border:none;color:var(--sub);font-size:16px;cursor:pointer;padding:0 2px">×</button>
+      </div>`;
+    }).join("");
+    return `<div style="margin-bottom:16px">
+      <div style="font-size:12px;font-weight:700;color:var(--sub);margin-bottom:6px;display:flex;justify-content:space-between">
+        <span>${esc(g.cat)}</span>${gu>0?`<span style="color:var(--warn)">要補充 ${gu}</span>`:""}
+      </div>
+      <div class="panel-list">${rows}</div>
+    </div>`;
+  }).join("");
+  return head+groups+`<div class="note" style="margin-top:2px">※ 「使った」を付けた品目が補充リストになります。買い足して積み直したら「補充済みに戻す」でリセット。</div>`;
+}
+
+function viewMemo(){
+  const cl=baseChecklist().map(label=>{
+    const on=state.checks.includes(label);
+    return `<label style="display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer">
+      <input type="checkbox" ${on?"checked":""} data-check="${esc(label)}" style="width:18px;height:18px;accent-color:var(--accent)" />
+      <span style="font-size:13px;color:${on?'var(--sub)':'var(--text)'};text-decoration:${on?'line-through':'none'}">${esc(label)}</span>
+    </label>`;
+  }).join("");
+  const memos=state.memos.length===0
+    ?`<div style="color:var(--sub);font-size:13px;text-align:center;padding:20px">まだメモはありません</div>`
+    :state.memos.map(m=>`<div class="card" style="padding:12px">
+        <div style="font-size:14px;line-height:1.5">${esc(m.text)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+          <span style="font-size:11px;color:var(--sub)">${m.property?esc(m.property)+" ・ ":""}${esc(m.ts)}</span>
+          <button data-delmemo="${m.id}" style="background:none;border:none;color:var(--danger);font-size:12px;cursor:pointer">削除</button>
+        </div>
+      </div>`).join("");
+  return `<div style="font-size:14px;font-weight:700;margin-bottom:10px">作業チェックリスト</div>
+    <div class="panel-list" style="margin-bottom:20px;padding:4px 14px">${cl}</div>
+    <div style="font-size:14px;font-weight:700;margin-bottom:10px">忘れ物・メモ</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <input id="memoInput" placeholder="例: 浴室に充電器の忘れ物" value="${esc(state.memoInput)}" />
+      <button class="btn btn-accent" data-act="addMemo">追加</button>
+    </div>${memos}`;
+}
+
+function render(){
+  const p=state.parsed;
+  const tabs=[["info","物件","🏠",0],["park","駐車場","🅿️",0],["history","履歴","🕑",0],["stock","補充","📦",usedCount()],["memo","メモ","✓",0]];
+  let bodyHTML="";
+  if(state.tab==="info") bodyHTML=viewInfo();
+  else if(state.tab==="park") bodyHTML=viewPark();
+  else if(state.tab==="history") bodyHTML=viewHistory();
+  else if(state.tab==="stock") bodyHTML=viewStock();
+  else if(state.tab==="memo") bodyHTML=viewMemo();
+
+  const hint=state.showHint?`<div class="install-hint"><span class="x-close" data-act="closeHint">×</span><b>ホーム画面に追加</b>で、アプリとして全画面・オフライン起動できます。Safari下部の共有ボタン → 「ホーム画面に追加」。</div>`:"";
+
+  document.getElementById("app").innerHTML=`
+    <div class="header">
+      <div class="h-title">清掃ダッシュボード</div>
+      <div class="h-sub">${p.property?esc(p.property):"物件未読み込み"}${p.date?" ・ "+esc(p.date):""}</div>
+    </div>
+    ${hint}
+    <div class="body">${bodyHTML}</div>
+    <div class="nav">
+      ${tabs.map(([id,label,ico,badge])=>`
+        <button class="tab ${state.tab===id?'active':''}" data-tab="${id}">
+          <span class="ico">${ico}</span>${label}
+          ${badge>0?`<span class="badge">${badge}</span>`:""}
+        </button>`).join("")}
+    </div>`;
+  bindInputs();
+}
+
+/* ===================== 入力同期（再描画で値が消えないように） ===================== */
+function bindInputs(){
+  const raw=document.getElementById("raw");
+  if(raw) raw.addEventListener("input",e=>{ state.raw=e.target.value; });
+  const mi=document.getElementById("memoInput");
+  if(mi){ mi.addEventListener("input",e=>{ state.memoInput=e.target.value; });
+    mi.addEventListener("keydown",e=>{ if(e.key==="Enter") addMemo(); }); }
+  const si=document.getElementById("stockInput");
+  if(si){ si.addEventListener("input",e=>{ state.stockInput=e.target.value; });
+    si.addEventListener("keydown",e=>{ if(e.key==="Enter") addStock(); }); }
+}
+
+/* ===================== アクション ===================== */
+function saveHist(){
+  const p=state.parsed;
+  const entry={id:Date.now(),property:p.property||"（物件名なし）",date:p.date||"",address:p.address||"",nextReservation:p.nextReservation||"",post:p.post||"",keys:p.keys||"",savedAt:nowStr()};
+  state.history=[entry,...state.history]; LS.set(K_HIST,state.history);
+  setState({tab:"history"});
+}
+function loadHist(id){
+  const h=state.history.find(x=>x.id==id); if(!h) return;
+  const re=parseProperty(`${h.date}\n${h.property}\n次回予約 ${h.nextReservation}\n${h.address}\nポスト\n${h.post}`);
+  re.property=h.property; re.address=h.address; re.post=h.post; re.keys=h.keys; re.date=h.date; re.nextReservation=h.nextReservation;
+  setState({parsed:re,tab:"info"});
+}
+function addMemo(){
+  if(!state.memoInput.trim()) return;
+  const m={id:Date.now(),text:state.memoInput.trim(),property:state.parsed.property||"",ts:shortStr()};
+  state.memos=[m,...state.memos]; LS.set(K_MEMO,state.memos);
+  state.memoInput=""; render();
+}
+function addStock(){
+  const v=state.stockInput.trim(); if(!v) return;
+  if(!state.stock.some(s=>s.name===v)){
+    state.stock=[...state.stock,{name:v,cat:"＋ 追加品目",qty:null,status:"ok"}];
+    LS.set(K_STOCK,state.stock);
+  }
+  state.stockInput=""; render();
+}
+
+/* ===================== イベント委任 ===================== */
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-tab],[data-act],[data-prio],[data-loadhist],[data-delhist],[data-use],[data-delstock],[data-delmemo]");
+  if(!t) return;
+  if(t.dataset.tab){ setState({tab:t.dataset.tab}); return; }
+  if(t.dataset.prio){ setState({priority:t.dataset.prio}); return; }
+  if(t.dataset.loadhist){ loadHist(t.dataset.loadhist); return; }
+  if(t.dataset.delhist){ const id=t.dataset.delhist; state.history=state.history.filter(h=>h.id!=id); LS.set(K_HIST,state.history); render(); return; }
+  if(t.dataset.use){ const n=t.dataset.use; state.stock=state.stock.map(s=>s.name===n?{...s,status:s.status==="used"?"ok":"used"}:s); LS.set(K_STOCK,state.stock); render(); return; }
+  if(t.dataset.delstock){ const n=t.dataset.delstock; state.stock=state.stock.filter(s=>s.name!==n); LS.set(K_STOCK,state.stock); render(); return; }
+  if(t.dataset.delmemo){ const id=t.dataset.delmemo; state.memos=state.memos.filter(m=>m.id!=id); LS.set(K_MEMO,state.memos); render(); return; }
+  const act=t.dataset.act;
+  if(act==="parse"){ setState({parsed:parseProperty(state.raw)}); }
+  else if(act==="saveHist"){ saveHist(); }
+  else if(act==="addMemo"){ addMemo(); }
+  else if(act==="addStock"){ addStock(); }
+  else if(act==="restock"){ state.stock=state.stock.map(s=>({...s,status:"ok"})); LS.set(K_STOCK,state.stock); render(); }
+  else if(act==="closeHint"){ setState({showHint:false}); }
+});
+
+document.addEventListener("change",e=>{
+  const cb=e.target.closest("[data-check]");
+  if(cb){ const label=cb.dataset.check;
+    state.checks=state.checks.includes(label)?state.checks.filter(c=>c!==label):[...state.checks,label];
+    render();
+  }
+});
+
+/* ===================== Service Worker 登録 ===================== */
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); });
+}
+
+render();
+</script>
+</body>
+</html>
